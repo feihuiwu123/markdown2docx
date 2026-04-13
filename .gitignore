@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.egg
+.eggs/
+.venv/
+venv/
+env/
+
+# Build / dist
+dist/
+build/
+*.spec.bak
+
+# macOS
+.DS_Store
+.AppleDouble
+
+# Output files (keep reference template and demo output)
+*.docx
+!templates/reference.docx
+examples/*.docx
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Test / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/

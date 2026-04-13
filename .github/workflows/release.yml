@@ -1,0 +1,124 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"        # Trigger on version tags: v0.1.0, v1.2.3, etc.
+  workflow_dispatch:    # Allow manual runs from the Actions tab
+
+permissions:
+  contents: write       # Needed to create GitHub Releases
+
+jobs:
+  build:
+    name: Build ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_name: markdown2docx-linux
+            asset_name: markdown2docx-linux
+          - os: macos-latest
+            artifact_name: markdown2docx-macos
+            asset_name: markdown2docx-macos
+          - os: windows-latest
+            artifact_name: markdown2docx-windows.exe
+            asset_name: markdown2docx-windows.exe
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+          pip install pyinstaller
+
+      - name: Build binary with PyInstaller
+        run: pyinstaller markdown2docx.spec
+
+      - name: Rename binary (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: mv dist/markdown2docx dist/${{ matrix.artifact_name }}
+
+      - name: Rename binary (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Move-Item dist\markdown2docx.exe dist\${{ matrix.artifact_name }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: dist/${{ matrix.artifact_name }}
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist/
+
+      - name: Display downloaded files
+        run: ls -R dist/
+
+      - name: Create Release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          name: markdown2docx ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist/markdown2docx-linux/markdown2docx-linux
+            dist/markdown2docx-macos/markdown2docx-macos
+            dist/markdown2docx-windows.exe/markdown2docx-windows.exe
+          body: |
+            ## markdown2docx ${{ github.ref_name }}
+
+            Convert Markdown to beautifully formatted Word documents — one command, cross-platform.
+
+            ### Download
+
+            | Platform | File | Notes |
+            |----------|------|-------|
+            | 🐧 Linux | `markdown2docx-linux` | `chmod +x` before use |
+            | 🍎 macOS | `markdown2docx-macos` | `chmod +x` before use; may need Gatekeeper bypass |
+            | 🪟 Windows | `markdown2docx-windows.exe` | Run directly |
+
+            ### Prerequisites
+
+            All binaries require **pandoc** to be installed separately:
+            - macOS: `brew install pandoc`
+            - Windows: https://pandoc.org/installing.html
+            - Linux: `sudo apt install pandoc`
+
+            ### Quick start
+
+            ```bash
+            # Linux / macOS
+            chmod +x markdown2docx-linux
+            ./markdown2docx-linux notes.md -o notes.docx
+
+            # Windows
+            markdown2docx-windows.exe notes.md -o notes.docx
+            ```
+
+            See [README](https://github.com/${{ github.repository }}/blob/main/README.md) for full documentation.
